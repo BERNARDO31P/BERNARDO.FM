@@ -72,7 +72,18 @@ function drawGraph(canvas, context, dataArr, timeArr, measurement, canvasID) {
     const graphRange = GRAPH_BOTTOM - GRAPH_TOP;
     const arrayLen = Math.min(dataArr.length, timeArr.length);
 
-    context.clearRect(0, 0, canvasWidth, canvasHeight);
+    // Die gesamte physische Bildfläche löschen und bei Bedarf deckend einfärben.
+    // So muss der Browser transparente Bildbereiche nicht mit dem Seitenhintergrund verrechnen.
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, bufferWidth, bufferHeight);
+    const background = settings.sizes[canvasID]?.background;
+    if (background) {
+        context.fillStyle = "transparent";
+        context.fillStyle = background;
+        context.fillRect(0, 0, bufferWidth, bufferHeight);
+    }
+    context.restore();
 
     if (!arrayLen) {
         return;

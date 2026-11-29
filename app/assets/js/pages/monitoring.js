@@ -28,6 +28,43 @@
     const canvasContexts = new WeakMap();
     let graphLoaders = new Map();
 
+    /*
+     * Ermittelt den deckenden CSS-Hintergrund des Graphen.
+     * Bei Bildern oder halbtransparenten Ebenen bleibt die Transparenz erhalten.
+     */
+    function getGraphBackground(canvas) {
+        const configured = window.monitoringBackgroundColor;
+        if (configured === false) {
+            return null;
+        }
+        if (typeof configured === "string" && configured.trim()) {
+            return configured;
+        }
+        for (let element = canvas; element; element = element.parentElement) {
+            const style = getComputedStyle(element);
+            if (style.backgroundImage !== "none" || Number(style.opacity) !== 1) {
+                return null;
+            }
+            const color = style.backgroundColor;
+            if (color === "transparent") {
+                continue;
+            }
+            // Berechnete sRGB-Farben werden vom Browser als rgb() oder rgba() ausgegeben.
+            if (/^rgb\(/i.test(color)) {
+                return color;
+            }
+            const rgba = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)$/i.exec(color);
+            if (rgba && Number(rgba[1]) === 0) {
+                continue;
+            }
+            if (rgba && Number(rgba[1]) === 1) {
+                return color;
+            }
+            return null;
+        }
+        return null;
+    }
+
     function hideTooltip() {
         tooltipSequence++;
         tooltipQueued = null;
@@ -44,7 +81,11 @@
     function getRenderSettings() {
         const sizes = {};
         for (const canvas of monitoringCanvases) {
-            sizes[canvas.id] = {width: canvas.clientWidth, height: canvas.clientHeight};
+            sizes[canvas.id] = {
+                width: canvas.clientWidth,
+                height: canvas.clientHeight,
+                background: getGraphBackground(canvas)
+            };
         }
         return {
             sizes,
@@ -97,7 +138,14 @@
                     if (canvas.height !== message.bitmap.height) {
                         canvas.height = message.bitmap.height;
                     }
-                    context.transferFromImageBitmap(message.bitmap);
+                    if (typeof context.transferFromImageBitmap === "function") {
+                        context.transferFromImageBitmap(message.bitmap);
+                    } else {
+                        // Nur das fertige Bild kopieren, keine Graphengeometrie im Hauptthread zeichnen.
+                        context.globalCompositeOperation = "copy";
+                        context.drawImage(message.bitmap, 0, 0);
+                        message.bitmap.close();
+                    }
                     presentation.set(message.id, {frame: message.frame, width: message.width, height: message.height});
                     if (tooltipPending?.id === message.id || tooltipQueued?.id === message.id) {
                         hideTooltip();
@@ -160,9 +208,15 @@
         };
         for (const canvas of monitoringCanvases) {
             if (!canvasContexts.has(canvas)) {
-                const context = canvas.getContext("bitmaprenderer");
+                // Ohne deckenden Hintergrund auf allen Plattformen den normalen 2D-Bildtransfer verwenden.
+                // Der Modus kann vor der Initialisierung ausdrücklich festgelegt werden.
+                const mode = window.monitoringPresentationMode;
+                const use2D = mode === "2d" || (mode !== "bitmap" && !getGraphBackground(canvas));
+                const context = use2D
+                    ? canvas.getContext("2d", {alpha: true})
+                    : (canvas.getContext("bitmaprenderer") || canvas.getContext("2d", {alpha: true}));
                 if (!context) {
-                    throw new Error("Monitoring requires an ImageBitmap rendering context.");
+                    throw new Error("Monitoring requires a canvas rendering context.");
                 }
                 canvasContexts.set(canvas, context);
             }
