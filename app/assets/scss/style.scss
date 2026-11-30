@@ -1519,6 +1519,18 @@ a.button {
   }
 }
 
+#player #timeline {
+  --buffer-color: var(--navbar-background);
+
+  &::-webkit-slider-runnable-track {
+    background: var(--buffer-background, var(--range-background));
+  }
+
+  &::-moz-range-track {
+    background: var(--buffer-background, var(--range-background));
+  }
+}
+
 #player {
   display: none;
   position: fixed;

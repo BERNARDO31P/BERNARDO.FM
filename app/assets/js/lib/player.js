@@ -572,6 +572,24 @@ class MultiTrackPlayer extends EventTarget {
         return [null, null, null];
     }
 
+    getBufferedRanges() {
+        return Object.values(this.#indexes)
+            .filter(part =>
+                part?.["buffer"]
+                && Number.isFinite(part["from"])
+                && Number.isFinite(part["till"])
+                && part["till"] > part["from"]
+            )
+            .map(part => ({
+                from: part["from"],
+                till: part["till"]
+            }));
+    }
+
+    #dispatchBufferUpdate() {
+        this.dispatchEvent(new Event("bufferupdate"));
+    }
+
     /*
      * Function: getBufferedEnd()
      * Author: Bernardo de Oliveira
@@ -687,6 +705,8 @@ class MultiTrackPlayer extends EventTarget {
 
         if (cutoff <= 0) return;
 
+        let changed = false;
+
         for (const [index, part] of Object.entries(this.#indexes)) {
             if (
                 !part
@@ -719,6 +739,12 @@ class MultiTrackPlayer extends EventTarget {
             }
 
             delete this.#indexes[index];
+
+            changed = true;
+        }
+
+        if (changed) {
+            this.#dispatchBufferUpdate();
         }
     }
 
@@ -1431,6 +1457,8 @@ class MultiTrackPlayer extends EventTarget {
 
         this.#resetState(false);
         this.#indexes = [];
+
+        this.#dispatchBufferUpdate();
     }
 
     /*
@@ -1666,6 +1694,8 @@ class MultiTrackPlayer extends EventTarget {
                     this.#indexes[bufferIndex]["till"] = from + this.getPartLength(bufferIndex);
 
                     delete this.#indexes[bufferIndex]["callback"];
+
+                    this.#dispatchBufferUpdate();
 
                 } else if (
                     this.#currentTrackIndex !== bufferIndex

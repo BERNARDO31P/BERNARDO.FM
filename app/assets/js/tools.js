@@ -1147,6 +1147,8 @@ async function updateSongData() {
     playerHTML.querySelector("#artist").innerHTML = "<div class='truncate'>" + "<div class='content' data-title='" + song["artist"] + "'>" + song["artist"] + "</div>" + "<div class='spacer'>" + song["artist"] + "</div>" + "<span>&nbsp;</span>" + "</div>";
     playerHTML.style.display = "initial";
 
+    updateBufferedTimeline(song["player"]);
+
     let data = await httpGetJSON(pageURL + "system/info/" + song["id"]);
 
     // A previous song's late response must not overwrite the active song's UI.
@@ -1796,6 +1798,39 @@ function previousSong(bypass = false) {
     }
 }
 
+function updateBufferedTimeline(player) {
+    const timeline = document.getElementById("timeline");
+    const duration = player?.getDuration();
+
+    if (!duration) {
+        timeline.style.removeProperty("--buffer-background");
+        return;
+    }
+
+    const gradients = player.getBufferedRanges()
+        .map(range => {
+            const from = Math.max(0, Math.min(100, range.from / duration * 100));
+            const till = Math.max(0, Math.min(100, range.till / duration * 100));
+
+            return `linear-gradient(
+                to right,
+                transparent ${from}%,
+                var(--buffer-color) ${from}% ${till}%,
+                transparent ${till}%
+            )`;
+        });
+
+    if (!gradients.length) {
+        timeline.style.removeProperty("--buffer-background");
+        return;
+    }
+
+    timeline.style.setProperty(
+        "--buffer-background",
+        gradients.join(", ") + ", var(--range-background)"
+    );
+}
+
 /*
  * Funktion: bufferSong()
  * Autor: Bernardo de Oliveira
@@ -2280,6 +2315,14 @@ function addEvents(player) {
                 lastAudioBufferCheck = now;
                 maintainAudioBuffer();
             }
+        }
+    });
+
+    player.addEventListener("bufferupdate", () => {
+        if (playlist[playIndex]?.["player"] !== player) return;
+
+        if (!document.hidden) {
+            updateBufferedTimeline(player);
         }
     });
 }
