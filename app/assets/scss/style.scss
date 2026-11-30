@@ -2158,6 +2158,10 @@ a.button {
 }
 
 @media screen and (min-width: 850px) {
+  #queueView.show ~ #player #timeline {
+    height: 15px;
+  }
+
   #player {
     #timeline:hover {
       height: 15px;

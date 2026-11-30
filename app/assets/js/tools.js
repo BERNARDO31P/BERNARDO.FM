@@ -336,10 +336,12 @@ function updatePlaying() {
     const queueView = document.getElementById("queueView");
 
     const song = playlist[playIndex];
+    if (!song) return;
+
     let row = null;
 
     const table = queueView.querySelector(".responsive-table");
-    if (table) {
+    if (table && !changedQueue) {
         row = table.rows[playIndex + 1];
     }
 
@@ -617,15 +619,17 @@ function showNotification(message, time) {
         }
     }
 
-    notification.onmouseover = function () {
-        clearTimeout(timeoutOpacity);
-        clearTimeout(timeoutBottom);
-    }
+   setTimeout(() => {
+       notification.onmouseover = function () {
+           clearTimeout(timeoutOpacity);
+           clearTimeout(timeoutBottom);
+       }
 
-    notification.onmouseout = function () {
-        removeOpacityNotification(notification);
-        hideNotification(notification);
-    }
+       notification.onmouseout = function () {
+           removeOpacityNotification(notification);
+           hideNotification(notification);
+       }
+   }, 100);
 }
 
 /*
@@ -1339,7 +1343,7 @@ function play() {
             }
 
             const currentPart = player.getCurrentPart();
-            if (!currentPart[1] || !partIsPlayable(playIndex, currentPart[2])) {
+            if (!currentPart[1] || !player.partIsPlayable(currentPart[2])) {
                 pauseSong();
 
                 prepareNextPart();
@@ -1488,6 +1492,8 @@ function clearSongs() {
     playIndex = 0;
 
     playlist = [];
+
+    changedQueue = true;
 }
 
 /*
@@ -1682,15 +1688,6 @@ function timeIsPlayable(sIndex, time) {
     const partInfo = song["player"].getPartByTime(time);
 
     return partInfo[2] !== null && song["player"].partIsPlayable(partInfo[2]);
-}
-
-// TODO: Comment
-function partIsPlayable(sIndex, pIndex) {
-    const song = playlist[sIndex];
-
-    return typeof song !== "undefined"
-        && typeof song["player"] !== "undefined"
-        && song["player"].partIsPlayable(pIndex);
 }
 
 /*
@@ -2137,6 +2134,10 @@ function addEvents(player) {
      * Sobald die Wiedergabe beginnt, soll der nächste Teil im Hintergrund heruntergeladen werden
      */
     player.addEventListener("play", () => {
+        if (typeof playlist[playIndex] === "undefined" || playlist[playIndex]["player"] !== player) {
+            return;
+        }
+
         clearTimeout(playTimeout);
         clearTimeout(retryTimeout);
 
@@ -2148,6 +2149,10 @@ function addEvents(player) {
     });
 
     player.addEventListener("end", () => {
+        if (typeof playlist[playIndex] === "undefined" || playlist[playIndex]["player"] !== player) {
+            return;
+        }
+
         const nextIndex = nextSongIndex();
 
         /*
@@ -2272,6 +2277,10 @@ function addEvents(player) {
     });
 
     player.addEventListener("pause", (e) => {
+        if (typeof playlist[playIndex] === "undefined" || playlist[playIndex]["player"] !== player) {
+            return;
+        }
+
         /*
          * Wenn der aktuelle Part beendet wurde während der nächste Part
          * noch heruntergeladen wird, ist dies Buffering und keine normale Pause.
@@ -2286,7 +2295,9 @@ function addEvents(player) {
     });
 
     player.addEventListener("volumechange", (e) => {
-        if (playlist[playIndex]?.["player"] !== player) return;
+        if (typeof playlist[playIndex] === "undefined" || playlist[playIndex]["player"] !== player) {
+            return;
+        }
 
         // Only HTMLMediaElement.volume/muted changes can be observed. System
         // volume and focus ducking are managed by Android outside JavaScript.
@@ -2299,7 +2310,9 @@ function addEvents(player) {
     });
 
     player.addEventListener("timeupdate", (e) => {
-        if (playlist[playIndex]?.["player"] !== player) return;
+        if (typeof playlist[playIndex] === "undefined" || playlist[playIndex]["player"] !== player) {
+            return;
+        }
 
         if (!document.hidden) {
             const timeline = document.getElementById("timeline");
@@ -2319,7 +2332,9 @@ function addEvents(player) {
     });
 
     player.addEventListener("bufferupdate", () => {
-        if (playlist[playIndex]?.["player"] !== player) return;
+        if (typeof playlist[playIndex] === "undefined" || playlist[playIndex]["player"] !== player) {
+            return;
+        }
 
         if (!document.hidden) {
             updateBufferedTimeline(player);
@@ -2683,34 +2698,39 @@ function isNum(val) {
     return !isNaN(val);
 }
 
-/*
- * Funktion: getColumns()
- * Autor: Bernardo de Oliveira
- * Argumente:
- *  data: (Object) Definiert die assoziativen Daten
- *  level: (Integer) Definiert wie weit gesucht werden soll (Rekursion)
- *  start: (Integer) Definiert die Ebene in welcher beginnt wird
- *
- * Holt die Objekt-Schlüssel aus der angegebenen Ebene
- * Speichert die Schlüssel, welche die grösste Länge haben (am meisten Spalten)
- * Gibt diese zurück
- */
-function getColumns(data, level = 0, start = 0) {
-    let columns = [];
 
-    for (let value of Object.values(data)) {
-        if (typeof value === 'object' && start < level) {
-            let tempColumns = getColumns(value, level, start + 1);
+let queueRenderGeneration = 0;
 
-            if (tempColumns.length > columns.length) {
-                columns = tempColumns;
-            }
-        }
+async function refreshQueueView() {
+    const generation = ++queueRenderGeneration;
+    const snapshot = playlist.slice();
 
-        if (start >= level) {
-            return Object.keys(data);
-        }
+    changedQueue = true;
+
+    const listView = await generateQueueView(snapshot);
+
+    // A newer rendering operation has already been requested.
+    if (generation !== queueRenderGeneration) {
+        return;
     }
 
-    return columns;
+    // The playlist has changed while the view was being generated.
+    if (
+        snapshot.length !== playlist.length
+        || snapshot.some((song, index) => song !== playlist[index])
+    ) {
+        return;
+    }
+
+    const queue = document.querySelector("#queueView #queue");
+
+    queue.replaceChildren(listView);
+
+    queue.style.right = queue.scrollHeight > queue.clientHeight
+        ? "-10px"
+        : "0";
+
+    changedQueue = false;
+
+    updatePlaying();
 }

@@ -126,22 +126,13 @@ const menuItems = {
 
             return addDiv;
         }, "action": async card => {
-            const id = card.dataset.id;
-            const current = playlist[playIndex]?.["id"] ?? null;
-            const sameIndex = id === current;
+            if (changedQueue || !card.isConnected) return;
 
-            let index = -1;
+            const index = card.rowIndex - 1;
 
-            for (let i = 0; i < playlist.length; i++) {
-                if (playlist[i]["id"] === id) {
-                    index = i;
-                    break;
-                }
-            }
+            if (!playlist[index]) return;
 
-            if (index === -1) {
-                return;
-            }
+            const sameIndex = index === playIndex;
 
             const removedSong = playlist[index];
 
@@ -174,7 +165,7 @@ const menuItems = {
 
                 updateSongData();
 
-                if (!partIsPlayable(playIndex, 0)) {
+                if (!timeIsPlayable(playIndex, 0)) {
                     playPauseButton("load");
                     bufferSong(playIndex, 0, AUDIO_BUFFER_TARGET);
                 } else {
@@ -219,12 +210,18 @@ async function playAction(card) {
  * Spielt das Lied ab
  */
 bindEvent("click", "#queueView tr[data-id]", function () {
+    if (changedQueue) return;
+
+    const index = this.rowIndex - 1;
+
+    if (!playlist[index]) return;
+
     stopSongs();
     playPauseButton("load");
 
-    playIndex = this.rowIndex - 1;
+    playIndex = index;
 
-    if (!partIsPlayable(playIndex, 0)) {
+    if (!timeIsPlayable(playIndex, 0)) {
         bufferSong(playIndex, 0, AUDIO_BUFFER_TARGET);
     } else {
         play();
@@ -522,28 +519,16 @@ bindEvent("click", "[data-angle='down']", function () {
         duration: 200, fill: "forwards"
     });
 
-    let queue = queueView.querySelector("#queue");
     if (changedQueue) {
-        generateQueueView(playlist).then(listView => {
-            queue.innerHTML = "";
-            queue.appendChild(listView);
-
-            if (queue.scrollHeight > queue.clientHeight) {
-                queue.style.right = "-10px";
-            } else {
-                queue.style.right = "0";
-            }
-
-            updatePlaying();
-        });
-
-        changedQueue = false;
+        void refreshQueueView().catch(console.error);
     } else {
         updatePlaying();
     }
 
-    queueView.animate([{top: '100%'}, {top: '60px'}], {
+    queueView.animateCallback([{top: '100%'}, {top: '60px'}], {
         duration: 200, fill: "forwards"
+    }, function() {
+        queueView.classList.add("show");
     });
 });
 
@@ -639,33 +624,49 @@ bindEvent("dblclick", "#playingCover", function (event) {
  *
  * Mischt die Playlist durch und aktualisiert die Playlist-Ansicht
  */
+let lastShuffleNotification = -Infinity;
+let shuffleRenderTimeout = null;
+
 bindEvent("click", ".fa-random", function () {
-    let currentSong = playlist[playIndex];
+    const currentSong = playlist[playIndex];
 
-    if (currentSong) {
-        pauseSong();
-        playPauseButton("load");
+    if (!currentSong || playlist.length < 2) return;
 
-        delete playlist[playIndex];
-        playlist.splice(playIndex, 1);
-        playlist = playlist.sort(() => 0.5 - Math.random());
-        playlist.unshift(currentSong);
+    const shuffled = playlist.slice();
 
-        playIndex = 0;
+    shuffled.splice(playIndex, 1);
+
+    // Fisher-Yates shuffle
+    for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+
+    playlist = [currentSong, ...shuffled];
+    playIndex = 0;
+
+    changedQueue = true;
+
+    clearTimeout(shuffleRenderTimeout);
+
+    if (document.querySelector("#player [data-angle=\"up\"]")) {
+        shuffleRenderTimeout = setTimeout(() => {
+            if (
+                changedQueue
+                && document.querySelector("#player [data-angle=\"up\"]")
+            ) {
+                void refreshQueueView().catch(console.error);
+            }
+        }, 100);
+    }
+
+    const now = performance.now();
+
+    if (now - lastShuffleNotification >= 2000) {
+        lastShuffleNotification = now;
 
         showNotification("Playlist has been shuffled", 2000);
-
-        generateQueueView(playlist).then((listView) => {
-            let queueView = document.getElementById("queueView");
-            let queue = queueView.querySelector("#queue");
-
-            queue.innerHTML = "";
-            queue.appendChild(listView);
-
-            updatePlaying();
-        });
-
-        play();
     }
 });
 
@@ -1051,6 +1052,10 @@ async function addSongToPlaylist(element, id = 0, next = false, single = false, 
         playlist = [...playlist.slice(0, playIndex + 1), ...songs, ...playlist.slice(playIndex + 1)]
     }
     changedQueue = true;
+
+    if (document.querySelector("#player [data-angle=\"up\"]")) {
+        void refreshQueueView().catch(console.error);
+    }
 
     if (!length && !document.hidden) {
         updateSongData();
