@@ -703,7 +703,9 @@ class MultiTrackPlayer extends EventTarget {
     pruneBuffer(keepSeconds = 15, keepStartSeconds = 0) {
         const cutoff = this.getCurrentTime() - keepSeconds;
 
-        if (cutoff <= 0) return;
+        if (cutoff <= 0) {
+            return;
+        }
 
         let changed = false;
 
@@ -728,7 +730,9 @@ class MultiTrackPlayer extends EventTarget {
                 continue;
             }
 
-            if (part["till"] > cutoff) continue;
+            if (part["till"] > cutoff) {
+                continue;
+            }
 
             if (part["source"]) {
                 this.#killSource(part["source"]);
@@ -837,7 +841,9 @@ class MultiTrackPlayer extends EventTarget {
             return;
         }
 
-        if (MultiTrackPlayer.#audioTagOwner !== this) return;
+        if (MultiTrackPlayer.#audioTagOwner !== this) {
+            return;
+        }
 
         if (
             !this.#stopped
@@ -881,9 +887,15 @@ class MultiTrackPlayer extends EventTarget {
             source.start(source.when, this.getOffset(index));
 
             source.onended = () => {
-                if (lifecycleGeneration !== this.#lifecycleGeneration) return;
-                if (this.#stopped || MultiTrackPlayer.#audioTagOwner !== this) return;
-                if (typeof this.#indexes[index] === "undefined") return;
+                if (lifecycleGeneration !== this.#lifecycleGeneration) {
+                    return;
+                }
+                if (this.#stopped || MultiTrackPlayer.#audioTagOwner !== this) {
+                    return;
+                }
+                if (typeof this.#indexes[index] === "undefined") {
+                    return;
+                }
 
                 clearTimeout(this.#indexes[index]["timeout"]);
                 this.#indexes[index]["timeout"] = null;
@@ -894,7 +906,9 @@ class MultiTrackPlayer extends EventTarget {
                  */
                 const hasTimeouts = Object.keys(this.#getStartTimeouts()).length;
 
-                if (hasTimeouts) return;
+                if (hasTimeouts) {
+                    return;
+                }
 
                 const till = Number(this.#indexes[index]["till"]);
 
@@ -981,9 +995,15 @@ class MultiTrackPlayer extends EventTarget {
             };
 
             this.#indexes[index]["timeout"] = setTimeout(() => {
-                if (lifecycleGeneration !== this.#lifecycleGeneration) return;
-                if (this.#stopped || MultiTrackPlayer.#audioTagOwner !== this) return;
-                if (typeof this.#indexes[index] === "undefined") return;
+                if (lifecycleGeneration !== this.#lifecycleGeneration) {
+                    return;
+                }
+                if (this.#stopped || MultiTrackPlayer.#audioTagOwner !== this) {
+                    return;
+                }
+                if (typeof this.#indexes[index] === "undefined") {
+                    return;
+                }
 
                 this.setCurrentIndex(index);
                 this.setCurrentTime(this.getCurrentWebAudioTime());
@@ -1291,13 +1311,17 @@ class MultiTrackPlayer extends EventTarget {
     }
 
     #syncCarrierVolume() {
-        if (MultiTrackPlayer.#audioTagOwner !== this) return;
+        if (MultiTrackPlayer.#audioTagOwner !== this) {
+            return;
+        }
 
         // volumechange is the only browser-exposed signal for changes to
         // the carrier's volume/mute properties. The Android system mixer,
         // Media Session and audio-focus ducking do not expose their gain here.
         const carrierVolume = Number(this.#audioTag.volume);
-        if (!Number.isFinite(carrierVolume)) return;
+        if (!Number.isFinite(carrierVolume)) {
+            return;
+        }
 
         this.#volume = Math.max(0, Math.min(1, carrierVolume));
         this.#gainNode.gain.value = this.#audioTag.muted ? 0 : this.#volume;
@@ -1466,7 +1490,9 @@ class MultiTrackPlayer extends EventTarget {
       * Resets playback state to the beginning of the song.
       */
     reset(dispatch = true) {
-        if (this.isPlaying()) return;
+        if (this.isPlaying()) {
+            return;
+        }
 
         this.#resetState(dispatch);
     }
