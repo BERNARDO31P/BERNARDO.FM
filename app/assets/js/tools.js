@@ -74,7 +74,7 @@ document.onkeydown = function (e) {
     let keys = ["K", "Space", "M", "ArrowLeft", "ArrowRight", "J", "L", "R", "S", "ArrowUp", "ArrowDown"];
     let key = e.code.replace("Key", "");
 
-    if (!(document.activeElement instanceof HTMLInputElement)) {
+    if (!(document.activeElement instanceof HTMLInputElement) || document.activeElement.id === "timeline") {
         if (keys.includes(key)) {
             e.preventDefault();
 
