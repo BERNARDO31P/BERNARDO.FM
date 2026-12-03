@@ -1913,21 +1913,33 @@ a.button {
       -webkit-touch-callout: none;
     }
 
-    tr[data-id]:hover {
-      cursor: default;
-      transition: 0.1s;
+    tr[data-id] {
+      @mixin highlight {
+        cursor: default;
+        transition: 0.1s;
 
-      & > td:first-of-type {
-        border-left: 1px solid var(--border-color);
+        & > td:first-of-type {
+          border-left: 1px solid var(--border-color);
+        }
+
+        & > td:last-of-type {
+          border-right: 1px solid var(--border-color);
+        }
+
+        & > td {
+          border-top: 1px solid var(--border-color);
+          border-bottom: 1px solid var(--border-color);
+        }
       }
 
-      & > td:last-of-type {
-        border-right: 1px solid var(--border-color);
+      &:active {
+        @include highlight;
       }
 
-      & > td {
-        border-top: 1px solid var(--border-color);
-        border-bottom: 1px solid var(--border-color);
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          @include highlight;
+        }
       }
     }
   }
