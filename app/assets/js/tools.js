@@ -2152,9 +2152,8 @@ function addEvents(player) {
 
             if (previousPlayer !== null) {
                 previousPlayer.pruneBuffer(
-                    0,
-                    AUDIO_BUFFER_NEXT,
-                    true
+                    -Infinity,
+                    AUDIO_BUFFER_NEXT
                 );
             }
         }

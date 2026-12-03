@@ -700,12 +700,8 @@ class MultiTrackPlayer extends EventTarget {
       * 
       * Removes old audio buffers to limit memory consumption.
       */
-    pruneBuffer(keepSeconds = 15, keepStartSeconds = 0, inactive = false) {
-        if (inactive && (this.#playing || MultiTrackPlayer.#audioTagOwner === this)) {
-            return;
-        }
-
-        const cutoff = inactive ? Infinity : this.getCurrentTime() - keepSeconds;
+    pruneBuffer(keepSeconds = 15, keepStartSeconds = 0) {
+        const cutoff = this.getCurrentTime() - keepSeconds;
 
         if (cutoff <= 0) return;
 
