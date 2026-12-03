@@ -41,40 +41,87 @@ let firewallRenderGeneration = 0;
 let firewallCommentTransitionUntil = 0;
 let firewallScrollUntil = 0;
 let firewallRestoringScroll = false;
+let firewallRenderTask = 0;
+let firewallPointerUntil = 0;
+const firewallPointers = new Set();
+const firewallDataCache = new WeakMap();
+
+/*
+ * Ein neuer Render macht einen älteren Render ungültig. Nur der zuletzt
+ * gestartete Render darf die gemeinsame Rendering-Sperre freigeben.
+ */
+async function renderFirewall(objects, useCache = false) {
+    const task = ++firewallRenderTask;
+    firewallRenderGeneration++;
+    firewallRendering = true;
+
+    try {
+        await generateFirewall(objects, useCache);
+    } finally {
+        if (task === firewallRenderTask) {
+            firewallRendering = false;
+        }
+    }
+}
 
 window["firewall"] = async () => {
     const objects = document.querySelectorAll("[data-url]");
 
-    firewallRendering = true;
-
-    try {
-        await generateFirewall(objects);
-    } finally {
-        firewallRendering = false;
-    }
+    await renderFirewall(objects);
 
     backgroundProcesses[0] = setInterval(async () => {
         if (
             firewallRendering
+            || firewallPointers.size > 0
+            || performance.now() < firewallPointerUntil
             || performance.now() < firewallCommentTransitionUntil
             || performance.now() < firewallScrollUntil
         ) {
             return;
         }
 
-        firewallRendering = true;
-
-        try {
-            await generateFirewall(objects);
-        } finally {
-            firewallRendering = false;
-        }
+        await renderFirewall(objects);
 
     }, 2000);
 };
 
+/*
+ * Bereits beim Drücken die DOM-Elemente schützen, nicht erst beim Click.
+ * Nach dem Loslassen bleibt kurz Zeit für verzögerte Touch-Click-Events.
+ */
+document.addEventListener("pointerdown", event => {
+    if (
+        event.button !== 0
+        || !(event.target instanceof Element)
+        || !event.target.closest(".firewall-chain-toggle, .firewall tr[data-key]")
+    ) {
+        return;
+    }
+
+    firewallPointers.add(event.pointerId);
+    firewallRenderGeneration++;
+}, true);
+
+function releaseFirewallPointer(event) {
+    if (firewallPointers.delete(event.pointerId)) {
+        firewallPointerUntil = performance.now() + 350;
+    }
+}
+
+window.addEventListener("pointerup", releaseFirewallPointer, true);
+window.addEventListener("pointercancel", releaseFirewallPointer, true);
+window.addEventListener("blur", () => {
+    firewallPointers.clear();
+});
+
 bindEvent("click", ".firewall-chain-toggle", async function (event) {
     event.preventDefault();
+
+    const object = this.closest("[data-url]");
+
+    if (!object) {
+        return;
+    }
 
     const tableName = this.dataset.tableName || "";
     const chain = this.dataset.chain || "";
@@ -85,19 +132,12 @@ bindEvent("click", ".firewall-chain-toggle", async function (event) {
         !isFirewallChainExpanded(tableName, chain)
     );
 
-    const object = this.closest("[data-url]");
+    // Benutzereingaben haben Vorrang vor automatischen Refreshes.
+    // Die zuletzt geladenen Daten reichen für das Auf- und Zuklappen.
+    const objects = [object, ...Array.from(document.querySelectorAll("[data-url]"))
+        .filter(candidate => candidate !== object)];
 
-    if (!object || firewallRendering) {
-        return;
-    }
-
-    firewallRendering = true;
-
-    try {
-        await generateFirewall([object]);
-    } finally {
-        firewallRendering = false;
-    }
+    await renderFirewall(objects, true);
 });
 
 /*
@@ -474,11 +514,19 @@ function formatFirewallTableRow(tr, row, columns) {
  * Die bestehende DOM Struktur bleibt während des asynchronen Renderings sichtbar
  * Scroll Positionen werden unmittelbar vor dem DOM Umbau gesichert
  */
-async function generateFirewall(objects) {
+async function generateFirewall(objects, useCache = false) {
     const renderGeneration = firewallRenderGeneration;
 
     for (const object of objects) {
-        const data = await httpGetJSON(object.getAttribute("data-url"));
+        if (!object.isConnected) {
+            continue;
+        }
+
+        let data = useCache ? firewallDataCache.get(object) : null;
+
+        if (!data) {
+            data = await httpGetJSON(object.getAttribute("data-url"));
+        }
 
         /*
          * Eine User Interaktion während des Requests macht diesen
@@ -488,9 +536,11 @@ async function generateFirewall(objects) {
             return;
         }
 
-        if (!data) {
+        if (!data || !object.isConnected) {
             continue;
         }
+
+        firewallDataCache.set(object, data);
 
         let firewall = object.querySelector(".firewall");
 
