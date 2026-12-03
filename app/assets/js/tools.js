@@ -31,6 +31,9 @@ const AUDIO_BUFFER_BEHIND = 45;
 const AUDIO_BUFFER_NEXT = 15;
 const AUDIO_BUFFER_CHECK_INTERVAL = 1000;
 const AUDIO_BUFFER_END_TOLERANCE = 2;
+const AUDIO_BUFFER_PRUNE_MIN_DURATION = 10 * 60;
+
+let lastPlayingPlayer = null;
 
 let lastAudioBufferCheck = 0;
 const audioBufferRefilling = new WeakSet();
@@ -619,17 +622,17 @@ function showNotification(message, time) {
         }
     }
 
-   setTimeout(() => {
-       notification.onmouseover = function () {
-           clearTimeout(timeoutOpacity);
-           clearTimeout(timeoutBottom);
-       }
+    setTimeout(() => {
+        notification.onmouseover = function () {
+            clearTimeout(timeoutOpacity);
+            clearTimeout(timeoutBottom);
+        }
 
-       notification.onmouseout = function () {
-           removeOpacityNotification(notification);
-           hideNotification(notification);
-       }
-   }, 100);
+        notification.onmouseout = function () {
+            removeOpacityNotification(notification);
+            hideNotification(notification);
+        }
+    }, 100);
 }
 
 /*
@@ -1482,6 +1485,8 @@ function getCurrentButton() {
  * Löscht alle Teile aller Lieder
  */
 function clearSongs() {
+    lastPlayingPlayer = null;
+
     for (let index of Object.keys(playlist)) {
         if (typeof playlist[index]["player"] !== 'undefined') {
             playlist[index]["player"].stop();
@@ -2041,10 +2046,12 @@ function maintainAudioBuffer() {
      */
     const repeatSameSong = repeatMode !== 0 && nextIndex === playIndex;
 
-    player.pruneBuffer(
-        AUDIO_BUFFER_BEHIND,
-        repeatSameSong ? AUDIO_BUFFER_NEXT : 0
-    );
+    if (player.getDuration() > AUDIO_BUFFER_PRUNE_MIN_DURATION) {
+        player.pruneBuffer(
+            AUDIO_BUFFER_BEHIND,
+            AUDIO_BUFFER_NEXT
+        );
+    }
 
     if (bufferedAhead < AUDIO_BUFFER_LOW) {
         audioBufferRefilling.add(player);
@@ -2136,6 +2143,20 @@ function addEvents(player) {
     player.addEventListener("play", () => {
         if (typeof playlist[playIndex] === "undefined" || playlist[playIndex]["player"] !== player) {
             return;
+        }
+
+        if (lastPlayingPlayer !== player) {
+            const previousPlayer = lastPlayingPlayer;
+
+            lastPlayingPlayer = player;
+
+            if (previousPlayer !== null) {
+                previousPlayer.pruneBuffer(
+                    0,
+                    AUDIO_BUFFER_NEXT,
+                    true
+                );
+            }
         }
 
         clearTimeout(playTimeout);
